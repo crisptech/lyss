@@ -61,6 +61,25 @@ class ModelInfo:
             parts.append(f"perplexity {math.exp(m['val_loss']):.1f}")
         return parts
 
+    @property
+    def size_mb(self):
+        """Size on disk: the weights file the manifest names, or the whole folder if it names none."""
+        w = self.manifest.get("weights")
+        try:
+            if isinstance(w, str) and (self.path / w).is_file():
+                return (self.path / w).stat().st_size / 1e6
+            return sum(f.stat().st_size for f in self.path.rglob("*") if f.is_file()) / 1e6
+        except OSError:
+            return None
+
+    def facts(self):
+        """What the picker shows on a model's first line: its stats plus its size."""
+        parts = self.stats()
+        size = self.size_mb
+        if size:
+            parts.append(f"{size:.0f} MB" if size >= 10 else f"{size:.1f} MB")
+        return parts
+
 
 def _read_manifest(folder):
     try:

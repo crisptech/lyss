@@ -18,6 +18,11 @@ other tool's code is used.
 
 With Vrel 0.2.0 on an RTX 4060, Lyss loads the model in 1.9 to 2.6 s and writes about 100 tokens/s.
 
+When Lyss finds more than one model, it opens on a picker that lists them all with their size, score and what
+they were trained on. Pick one with the arrow keys and Enter, and open the picker again any time with `/model`.
+
+![The Lyss model picker listing Vrel 0.1.0, Vrel 0.2.0 and Vrel Mini 0.3.0, each with its parameters, context, perplexity, size on disk and training data, with Vrel Mini highlighted](docs/picker.jpg)
+
 ## Requirements
 
 - Python 3.10 or newer
@@ -62,10 +67,11 @@ instead.
 For Vrel, run its export and copy the result into the models folder:
 
 ```powershell
-python -m vrel export
+python -m vrel export                 # Vrel, to models/vrel-<version>/
+python -m vrel export --preset mini   # Vrel Mini, to models/vrel-mini-<version>/
 ```
 
-That writes `models/vrel-<version>/` in the Vrel project. A model brings its own Python needs: Vrel needs
+Both write into the Vrel project's `models/` folder. Copy as many models as you like: Lyss lists them all. A model brings its own Python needs: Vrel needs
 `torch`, `numpy` and `regex`. If one is missing, Lyss says which one and the `pip install` line that fixes it.
 
 ## Usage
@@ -73,6 +79,10 @@ That writes `models/vrel-<version>/` in the Vrel project. A model brings its own
 ```powershell
 lyss
 ```
+
+If Lyss finds more than one model, it opens on the model picker. Up and Down move, Enter (or a model's number)
+loads it, and Esc starts with the newest model. Models Lyss cannot run yet are shown but cannot be picked.
+`-m NAME` starts straight away with that model and skips the picker.
 
 Type the start of something and press Enter. Ctrl+C is the way out:
 
@@ -98,7 +108,7 @@ apps well. Pipes and `-p` always use plain output.
 | Command | What it does |
 |---|---|
 | `/models` | list the models Lyss found |
-| `/model <name or number>` | switch to another model |
+| `/model [name or number]` | open the model picker, or switch straight to a model by name or number |
 | `/info` | everything the current model says about itself |
 | `/temp <0-2>` | randomness: low is safe, high is wild (default 0.8) |
 | `/topk <n>` | only pick from the n likeliest next pieces, 0 = no limit (default 50) |
@@ -135,14 +145,16 @@ A model folder holds a `model.json` and the model's own Python code:
   "entry": "vrel.generate:load",
   "params": 13891584,
   "context": 256,
-  "val_loss": 3.6365
+  "val_loss": 3.6365,
+  "weights": "vrel.pt",
+  "trained_on": "public-domain books from Project Gutenberg"
 }
 ```
 
 `entry` names a function that takes the folder and returns an object with
 `generate(prompt, max_tokens, temperature, top_k, seed, on_token, should_stop)`. `on_token` is called with each
 piece of text as it is written. `name`, `version`, `kind` and `entry` are required; the rest are shown on the model
-card when present. Two models may ship packages with the same name; Lyss keeps them apart.
+card and in the picker when present. The picker shows the size of the `weights` file (or of the whole folder). Two models may ship packages with the same name; Lyss keeps them apart.
 
 ## Tests
 

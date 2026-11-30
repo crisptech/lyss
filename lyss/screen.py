@@ -8,6 +8,7 @@ screen, which is put back exactly as it was when Lyss closes.
 
 import shutil
 import sys
+import textwrap
 import threading
 import time
 
@@ -178,6 +179,56 @@ def command_matches(text):
     return [(c, d) for c, d in COMMANDS if c[1:].split(" ")[0].startswith(word)]
 
 
+class Picker:
+    """The model picker: every model Lyss found, one highlighted, chosen with the arrow keys and Enter."""
+
+    def __init__(self, models, start=None, current=None):
+        self.models = models
+        self.current = current  # the loaded model, if any, marked in the list
+        usable = [m for m in models if m.supported]
+        self.selected = start if start in usable else (usable[0] if usable else None)
+
+    def handle(self, key):
+        """Apply one key. Returns "pick", "cancel", or None to keep picking."""
+        if key in (K.ESC, K.CTRL_C):
+            return "cancel"
+        if key == K.ENTER:
+            return "pick" if self.selected else "cancel"
+        if key in (K.UP, K.DOWN, K.HOME, K.END):
+            usable = [m for m in self.models if m.supported]
+            if usable:
+                i = usable.index(self.selected)
+                i = {K.UP: i - 1, K.DOWN: i + 1, K.HOME: 0, K.END: len(usable) - 1}[key]
+                self.selected = usable[max(0, min(len(usable) - 1, i))]
+        elif isinstance(key, str) and key.isdigit() and 1 <= int(key) <= len(self.models):
+            m = self.models[int(key) - 1]
+            if m.supported:
+                self.selected = m
+                return "pick"
+        return None
+
+    def lines(self, s, width, height):
+        """The picker as screen rows, scrolled so the highlighted model is in view."""
+        rows, sel = ["", " " + s.accent("Pick a model", bold=True) + "  " + s.dim(f"{len(self.models)} found"), ""], (0, 0)
+        wrap = max(10, width - 7)
+        for i, m in enumerate(self.models, 1):
+            first = len(rows)
+            chosen = m is self.selected
+            mark = s.accent("›", bold=True) if chosen else " "
+            label = s.accent(m.label, bold=True) if chosen else (m.label if m.supported else s.dim(m.label))
+            tag = s.dim(" · loaded") if m is self.current else ""
+            rows.append(f" {mark} {s.dim(str(i).rjust(2))}  {label}{tag}")
+            detail = " · ".join(m.facts()) if m.supported else f"{m.kind} model, not supported yet"
+            trained = m.manifest.get("trained_on") if m.supported else None
+            for text in (detail, f"trained on {trained}" if trained else ""):
+                rows += ["       " + s.dim(part) for part in textwrap.wrap(text, wrap)]
+            rows.append("")
+            if chosen:
+                sel = (first, len(rows) - 1)
+        top = max(0, min(sel[0] - 1, sel[1] - height + 1)) if sel[1] >= height else 0
+        return [split_visible(r, width)[0] for r in rows[top:top + height]]
+
+
 class FullScreen:
     def __init__(self, session, key_reader, out=None, size=None, fps=30):
         self.session = session
@@ -186,6 +237,7 @@ class FullScreen:
         self.size = size or (lambda: tuple(shutil.get_terminal_size((80, 24))))
         self.s = session.s
         self.editor = Editor()
+        self.picker = None  # set while the model picker is open
         self.transcript = Transcript(self.request_draw)
         self.busy = True  # True whenever the session, not the person, has the turn
         self.scroll = 0
@@ -194,6 +246,7 @@ class FullScreen:
         self.last_size = None
         session.out = self.transcript
         session.read = self.read_line
+        session.choose = self.pick
         session.interactive = True
         self._fit()
 
@@ -254,7 +307,9 @@ class FullScreen:
             facts = [ses.info.label, f"temp {ses.temp:g}", f"top-k {ses.top_k or 'off'}", f"length {ses.length}"]
         else:
             facts = ["no model loaded"]
-        if self.busy:
+        if self.picker:
+            right = "↑↓ to choose · enter to load · esc to cancel "
+        elif self.busy:
             right = "ctrl+c to stop "
         elif self.scroll:
             right = "esc: back to the bottom "
@@ -284,6 +339,14 @@ class FullScreen:
         with self.lock:
             cols, rows = self.size()
             cols, rows = max(cols, 24), max(rows, 8)
+            if self.picker:
+                status = self.status(cols - 1)
+                view = self.picker.lines(self.s, cols - 1, rows - 1)
+                screen = view + [""] * (rows - 1 - len(view)) + [status]
+                self.out.write("\x1b[?25l\x1b[H" + "\r\n".join(line + RESET + "\x1b[K" for line in screen))
+                self.out.flush()
+                self.last_draw, self.dirty = time.monotonic(), False
+                return
             bottom, (crow, ccol) = self.bottom(cols)
             height = max(1, rows - len(bottom))
             got = self.transcript.rows(height + self.scroll, cols - 1)
@@ -302,6 +365,29 @@ class FullScreen:
             self.last_draw, self.dirty = time.monotonic(), False
 
     # ------------------------------------------------------------------ input
+    def pick(self, models, start=None):
+        """Open the model picker over the writing. Returns the chosen model, or None if cancelled."""
+        self.picker = Picker(models, start=start, current=self.session.info)
+        self.draw()
+        try:
+            while True:
+                try:
+                    key = self.keys.read(0.05)
+                except KeyboardInterrupt:
+                    key = K.CTRL_C
+                if key is None:
+                    if self.size() != self.last_size:
+                        self._fit()
+                        self.draw()
+                    continue
+                done = self.picker.handle(key)
+                if done:
+                    return self.picker.selected if done == "pick" else None
+                self.draw()
+        finally:
+            self.picker = None
+            self.draw()
+
     def read_line(self, prompt=None):
         """Called by the session when it wants the next prompt or command."""
         self.busy = False

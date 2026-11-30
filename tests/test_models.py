@@ -47,3 +47,11 @@ def test_unsupported_kind_is_refused(make_model, tmp_path):
     assert not m.supported
     with pytest.raises(ValueError, match="cannot run"):
         load(m)
+
+
+def test_size_on_disk_counts_the_weights_file(make_model, tmp_path):
+    folder = make_model("Vrel", "0.3.0", weights="w.pt")
+    (folder / "w.pt").write_bytes(b"\0" * 2_500_000)
+    m = discover([tmp_path / "models"])[0]
+    assert round(m.size_mb, 1) == 2.5
+    assert "2.5 MB" in m.facts()  # the picker's facts: the model's stats plus its size

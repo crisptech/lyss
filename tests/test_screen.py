@@ -336,3 +336,84 @@ def test_narrow_terminal_never_overflows(make_model, tmp_path):
     t = Terminal(30, 12)
     for f in frames(out.getvalue()):
         t.feed("\x1b[H" + f)  # Terminal asserts no row is ever written past column 30
+
+
+# -------------------------------------------------------------------- picker
+def three_models(make_model):
+    make_model("Vrel", "0.1.0", package="pkg", reply="from one", params=13_891_584, val_loss=3.637)
+    make_model("Vrel", "0.2.0", package="pkg", reply="from two", params=27_795_968, val_loss=1.278,
+               trained_on="short stories")
+    make_model("Chatty", "1.0.0", package="pkg", kind="chat")  # Lyss cannot run this kind yet
+
+
+def test_picker_keys_skip_what_cannot_run():
+    from lyss.models import ModelInfo
+    from lyss.screen import Picker
+
+    a, chat, b = (ModelInfo(None, {"name": n, "version": "1", "kind": k, "entry": "x:y"})
+                  for n, k in (("A", "text-generator"), ("Chat", "chat"), ("B", "text-generator")))
+    p = Picker([a, chat, b], start=a)
+    assert p.handle(K.DOWN) is None and p.selected is b  # the chat model is passed over
+    assert p.handle(K.DOWN) is None and p.selected is b  # stops at the end
+    p.handle(K.UP)
+    assert p.selected is a
+    assert p.handle(K.ENTER) == "pick"
+    assert p.handle(K.ESC) == "cancel" and p.handle(K.CTRL_C) == "cancel"
+    assert p.handle("3") == "pick" and p.selected is b  # a list number picks straight away
+    assert p.handle("2") is None and p.selected is b  # but not one that cannot run
+
+
+def test_picker_opens_at_start_and_loads_the_choice(make_model, tmp_path):
+    three_models(make_model)
+    models = discover([tmp_path / "models"])
+    assert [m.label for m in models] == ["Chatty 1.0.0", "Vrel 0.1.0", "Vrel 0.2.0"]
+    seen = {}
+
+    class Peek(FakeKeys):
+        def read(self, timeout):
+            seen.setdefault("picker", out.getvalue())
+            return super().read(timeout)
+
+    out = io.StringIO()
+    session = Session(models, out=out, color=True, interactive=False)
+    keys = ["2"] + type_("hi") + [K.ENTER]
+    FullScreen(session, Peek(keys), out=out, size=lambda: (80, 24), fps=10_000).run()
+    t = Terminal(80, 24)
+    t.feed(seen["picker"])
+    text = t.text()
+    assert "Pick a model" in text
+    assert "Vrel 0.1.0" in text and "Vrel 0.2.0" in text and "13.9M params" in text and "perplexity 3.6" in text
+    assert "trained on short stories" in text
+    assert "chat model, not supported yet" in text
+    assert "enter to load" in text.split("\n")[-1]
+    assert session.info.label == "Vrel 0.1.0"  # pressed 2: the second in the list
+    assert "hi from one" in last_frame(out.getvalue()).text()
+
+
+def test_model_command_opens_the_picker_and_esc_keeps_the_model(make_model, tmp_path):
+    three_models(make_model)
+    keys = (type_("/model") + [K.ENTER, K.ESC] + type_("a") + [K.ENTER]
+            + type_("/model") + [K.ENTER, K.DOWN, K.ENTER] + type_("b") + [K.ENTER])
+    screen, out = app(discover([tmp_path / "models"]), keys)
+    screen.run("Vrel 0.1.0")  # a model asked for by name skips the picker at the start
+    assert [(label, text) for label, _, text in screen.session.history] == [
+        ("Vrel 0.1.0", " from one"),  # Esc closed the picker and kept 0.1.0
+        ("Vrel 0.2.0", " from two"),  # Down, Enter picked the next one
+    ]
+
+
+def test_one_model_needs_no_picker(make_model, tmp_path):
+    make_model("Solo", "1.0.0", reply="x")
+    screen, out = app(discover([tmp_path / "models"]), type_("go") + [K.ENTER])
+    screen.run()
+    assert "Pick a model" not in out.getvalue() and "go x" in last_frame(out.getvalue()).text()
+
+
+def test_picker_fits_a_narrow_terminal(make_model, tmp_path):
+    three_models(make_model)
+    make_model("A-model-with-a-really-long-name", "10.20.30", params=123456789, trained_on="a very long story " * 5)
+    screen, out = app(discover([tmp_path / "models"]), [K.DOWN, K.UP, K.ENTER], cols=30, rows=10)
+    screen.run()
+    t = Terminal(30, 10)
+    for f in frames(out.getvalue()):
+        t.feed("\x1b[H" + f)  # Terminal asserts no row is ever written past column 30

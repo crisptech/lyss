@@ -13,7 +13,7 @@ from .term import Spinner, StreamWriter, Style, box, rule, term_width
 
 COMMANDS = [
     ("/models", "list the models Lyss found"),
-    ("/model <name or number>", "switch to another model"),
+    ("/model [name or number]", "pick a model from a list, or switch straight to one"),
     ("/info", "everything the current model says about itself"),
     ("/temp <0-2>", "randomness: low is safe, high is wild"),
     ("/topk <n>", "only pick from the n likeliest next pieces (0 = no limit)"),
@@ -46,6 +46,7 @@ class Session:
         self.last_prompt = None
         self.last_text = ""
         self.history = []  # (model label, prompt, text)
+        self.choose = None  # the full-screen app sets this to its model picker: choose(models, start) -> model
 
     # ------------------------------------------------------------------ output
     def p(self, text=""):
@@ -207,9 +208,11 @@ class Session:
         self.p()
 
     def cmd_model(self, arg):
-        if not arg:
+        if not arg and not self.choose:
             return self.cmd_models(arg)
-        info = find(self.models, arg)
+        info = find(self.models, arg) if arg else self.choose(self.models, self.info)
+        if info is None and not arg:
+            return  # the picker was closed without choosing
         if info is None:
             self.err(f"No model matches '{arg}'. /models lists them.")
         elif info is self.info:
@@ -317,6 +320,8 @@ class Session:
         first = self.pick_initial(initial)
         if initial and first is None:
             self.err(f"No model matches '{initial}'.")
+        elif not initial and self.choose and sum(m.supported for m in self.models) > 1:
+            first = self.choose(self.models, first) or first  # closing the picker keeps the newest model
         if first is None or not self.use(first):
             self.model_card()
         prompt = " " + self.s.accent("›", bold=True) + " "
