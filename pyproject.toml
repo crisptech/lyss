@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lyss"
+version = "0.1.0"
+description = "A terminal studio for running our own models."
+readme = "README.md"
+authors = [{ name = "Crisp Tech" }]
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+lyss = "lyss.__main__:entry"
+
+[tool.setuptools]
+packages = ["lyss"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

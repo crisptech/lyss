@@ -1,0 +1,30 @@
+# Model folders are large; each model's own project builds them
+models/*
+!models/.gitkeep
+
+# Saved sessions
+lyss-*.md
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.cache/
+dist/
+build/
+*.egg-info/
+
+# Secrets
+.env*
+!.env.example
+*.key
+*.pem
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
