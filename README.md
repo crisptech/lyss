@@ -21,7 +21,7 @@ With Vrel 0.2.0 on an RTX 4060, Lyss loads the model in 1.9 to 2.6 s and writes 
 When Lyss finds more than one model, it opens on a picker that lists them all with their size, score and what
 they were trained on. Pick one with the arrow keys and Enter, and open the picker again any time with `/model`.
 
-![The Lyss model picker listing Vrel 0.1.0, Vrel 0.2.0 and Vrel Mini 0.3.0, each with its parameters, context, perplexity, size on disk and training data, with Vrel Mini highlighted](docs/picker.jpg)
+![The Lyss model picker listing Vrel 0.1.0, Vrel 0.2.0 and Vrel 0.3.0, each with its parameters, context, perplexity, size on disk and training data, with Vrel 0.3.0 highlighted](docs/picker.jpg)
 
 ## Requirements
 
@@ -31,7 +31,13 @@ they were trained on. Pick one with the arrow keys and Enter, and open the picke
 
 ## Install
 
-From a copy of this repository:
+With [pipx](https://pipx.pypa.io), straight from GitHub:
+
+```powershell
+pipx install git+https://github.com/crisptech/lyss
+```
+
+Or from a copy of this repository:
 
 ```powershell
 pip install .
@@ -52,6 +58,11 @@ For working on Lyss itself, `pip install -e .` keeps the command pointed at your
 
 ## Getting a model
 
+The quickest way: download a trained Vrel from its
+[GitHub releases](https://github.com/crisptech/vrel/releases) (`vrel-0.3.0.zip`, 13 MB) or from
+[Hugging Face](https://huggingface.co/crisptechdev/vrel), and unzip it into the models folder below. Vrel needs
+PyTorch: `pip install torch numpy regex`.
+
 Lyss looks for model folders in one place on your computer, created the first time it runs:
 
 | System | Models folder |
@@ -67,8 +78,8 @@ instead.
 For Vrel, run its export and copy the result into the models folder:
 
 ```powershell
-python -m vrel export                 # Vrel, to models/vrel-<version>/
-python -m vrel export --preset mini   # Vrel Mini, to models/vrel-mini-<version>/
+python -m vrel export                 # Vrel 0.2, to models/vrel-0.2.0/
+python -m vrel export --preset mini   # Vrel 0.3, to models/vrel-0.3.0/
 ```
 
 Both write into the Vrel project's `models/` folder. Copy as many models as you like: Lyss lists them all. A model brings its own Python needs: Vrel needs
